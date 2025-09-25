@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Punto y Fama</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #1f2937; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #4b5563; border-radius: 3px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #6b7280; }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        .fade-in { animation: fadeIn 0.5s ease-out forwards; }
+        .tab-btn.active { background-color: #0e7490; color: white; }
+
+        #celebration-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 100;
+            pointer-events: none;
+            overflow: hidden;
+        }
+        .confetti {
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            background-color: #f44336;
+            opacity: 0.7;
+            animation: fall 3s linear forwards;
+        }
+        @keyframes fall {
+            from { transform: translateY(-20px) rotate(0deg); }
+            to { transform: translateY(100vh) rotate(720deg); opacity: 0; }
+        }
+        .firework {
+            position: absolute;
+            width: 5px;
+            height: 5px;
+            border-radius: 50%;
+            background-color: #fff;
+            opacity: 1;
+            animation: burst 0.8s ease-out forwards;
+        }
+        @keyframes burst {
+            0% { transform: scale(0.1); opacity: 1; }
+            100% { transform: scale(3); opacity: 0; }
+        }
+
+        /* Animaciones para las pantallas de intro */
+        #start-screen, #slide-screen, #title-screen {
+            transition: opacity 0.5s ease-out;
+        }
+        #start-image-container {
+            opacity: 0;
+            animation: fadeIn 1.5s ease-out forwards;
+        }
+        #start-heist-btn {
+            opacity: 0;
+            animation: fadeIn 1s ease-out 1.5s forwards, blink 2s linear 2.5s infinite;
+        }
+        #slide-screen {
+            transition: transform 0.5s ease-out;
+            transform: translateX(100%);
+        }
+        #slide-screen.active {
+            transform: translateX(0);
+        }
+        #slide-continue-btn {
+            opacity: 0;
+            animation: fadeIn 1s ease-out 3s forwards, blink 2s linear 4s infinite;
+        }
+        #logo-check {
+            animation: draw-check 1.5s ease-out forwards;
+            stroke-dasharray: 1000;
+            stroke-dashoffset: 1000;
+        }
+        @keyframes draw-check {
+            to { stroke-dashoffset: 0; }
+        }
+        #logo-text {
+            animation: fadeIn 1s ease-out 0.5s forwards;
+            opacity: 0;
+        }
+        #logo-byline {
+            opacity: 0;
+            animation: fadeIn 1s ease-out 1.5s forwards;
+        }
+        #continue-prompt {
+            opacity: 0;
+            animation: fadeIn 1s ease-out 2.5s forwards, blink 2s linear 3.5s infinite;
+        }
+        @keyframes blink {
+            50% { opacity: 0.5; }
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white flex flex-col items-center justify-start min-h-screen py-4 px-4">
+
+    <!-- Pantalla de Inicio -->
+    <div id="start-screen" class="fixed inset-0 w-full h-full bg-gray-900 z-50 flex flex-col justify-end items-center p-8">
+        <div id="start-image-container" class="absolute inset-0 w-full h-full bg-cover bg-center" style="background-image: url('https://i.imgur.com/vb4HsVm.png');"></div>
+        <button id="start-heist-btn" class="relative bg-red-700 hover:bg-red-600 text-white font-bold py-4 px-8 rounded-lg shadow-lg transition-all duration-300 text-xl transform hover:scale-105">
+            Robar y huir
+        </button>
+    </div>
+
+    <!-- Pantalla Slide -->
+    <div id="slide-screen" class="hidden fixed inset-0 w-full h-full bg-gray-900 z-40 flex flex-col justify-end items-center p-8">
+        <div class="absolute inset-0 w-full h-full bg-cover bg-center" style="background-image: url('https://i.imgur.com/dNnpEBN.png');"></div>
+        <button id="slide-continue-btn" class="relative bg-cyan-700 hover:bg-cyan-600 text-white font-bold py-4 px-8 rounded-lg shadow-lg transition-all duration-300 text-xl transform hover:scale-105">
+            INGRESE PASSWORD
+        </button>
+    </div>
+
+    <!-- Pantalla de Título (Splash Screen) -->
+    <div id="title-screen" class="hidden w-full max-w-md mx-auto text-center flex flex-col items-center justify-center h-screen cursor-pointer">
+        <svg id="logo" width="250" height="160" viewBox="0 0 450 200" xmlns="http://www.w3.org/2000/svg">
+            <g id="logo-check">
+                <circle cx="100" cy="100" r="80" stroke="#0891b2" stroke-width="20" fill="none"/>
+                <path d="M50 100 L90 140 L160 70" stroke="#0891b2" stroke-width="20" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+            </g>
+            <g id="logo-text" fill="#e5e7eb">
+                <text x="200" y="75" font-family="Inter, sans-serif" font-size="48" font-weight="bold">PUNTO</text>
+                <text x="200" y="135" font-family="Inter, sans-serif" font-size="48" font-weight="bold">Y FAMA</text>
+            </g>
+            <g id="logo-byline" fill="#a1a1aa">
+                <text x="200" y="170" font-family="Inter, sans-serif" font-size="24" font-weight="bold">by TRIDORIAL</text>
+            </g>
+        </svg>
+        <p id="continue-prompt" class="absolute bottom-10 text-gray-400 text-lg">Toque para continuar</p>
+    </div>
+
+    <!-- Pantalla de Configuración -->
+    <div id="setup-screen" class="hidden w-full max-w-md mx-auto text-center flex flex-col justify-center h-screen">
+        <h1 class="text-4xl font-bold text-cyan-400 mb-2">Punto y Fama</h1>
+        <p class="text-gray-400 mb-8">Selecciona la cantidad de dígitos</p>
+        <div class="space-y-4">
+            <button data-digits="3" class="start-game-btn w-full bg-cyan-700 hover:bg-cyan-600 text-white font-bold py-4 rounded-lg shadow-md transition-colors duration-300 text-xl">3 Dígitos</button>
+            <button data-digits="4" class="start-game-btn w-full bg-cyan-700 hover:bg-cyan-600 text-white font-bold py-4 rounded-lg shadow-md transition-colors duration-300 text-xl">4 Dígitos</button>
+            <button data-digits="5" class="start-game-btn w-full bg-cyan-700 hover:bg-cyan-600 text-white font-bold py-4 rounded-lg shadow-md transition-colors duration-300 text-xl">5 Dígitos</button>
+            <button id="achievements-btn" class="w-full mt-6 bg-gray-700 hover:bg-gray-600 text-white font-bold py-3 rounded-lg shadow-md transition-colors duration-300 text-lg flex items-center justify-center space-x-2">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bar-chart-3"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
+                <span>Rankings</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Pantalla de Logros -->
+    <div id="achievements-screen" class="hidden w-full max-w-md mx-auto flex flex-col justify-center h-screen">
+        <h1 class="text-3xl font-bold text-cyan-400 mb-4 text-center">Rankings</h1>
+        <div class="bg-gray-800 p-4 rounded-lg">
+            <div class="flex justify-center bg-gray-900 rounded-lg p-1 mb-4">
+                <button data-digits="3" class="achievements-tab-btn tab-btn flex-1 py-2 text-sm font-semibold rounded-md transition-colors">3 Dígitos</button>
+                <button data-digits="4" class="achievements-tab-btn tab-btn flex-1 py-2 text-sm font-semibold rounded-md transition-colors active">4 Dígitos</button>
+                <button data-digits="5" class="achievements-tab-btn tab-btn flex-1 py-2 text-sm font-semibold rounded-md transition-colors">5 Dígitos</button>
+            </div>
+             <div class="flex justify-center border border-gray-700 rounded-lg p-1 mb-4">
+                <button data-sort="score" class="sort-btn tab-btn flex-1 py-2 text-sm font-semibold rounded-md transition-colors active">Mejor Puntaje</button>
+                <button data-sort="attempts" class="sort-btn tab-btn flex-1 py-2 text-sm font-semibold rounded-md transition-colors">Menos Intentos</button>
+                <button data-sort="time" class="sort-btn tab-btn flex-1 py-2 text-sm font-semibold rounded-md transition-colors">Mejor Tiempo</button>
+            </div>
+            <div id="achievements-list" class="h-80 custom-scrollbar overflow-y-auto pr-2"></div>
+        </div>
+        <div class="flex space-x-4 mt-4">
+            <button id="back-to-setup-btn" class="w-full bg-cyan-700 hover:bg-cyan-600 text-white font-bold py-3 rounded-lg shadow-md transition-colors duration-300">Volver</button>
+            <button id="clear-achievements-btn" class="w-full bg-red-800 hover:bg-red-700 text-white font-bold py-3 rounded-lg shadow-md transition-colors duration-300">Borrar Datos</button>
+        </div>
+    </div>
+
+    <!-- Pantalla de Juego -->
+    <div id="game-screen" class="hidden w-full max-w-md mx-auto">
+        <header class="relative text-center mb-4">
+            <h1 class="text-3xl font-bold text-cyan-400">Punto y Fama</h1>
+            <p id="game-subtitle" class="text-gray-400">Adivina el número secreto</p>
+            <div id="timer" class="mt-2 text-2xl font-mono text-teal-300">00:00</div>
+            <button id="mute-btn" class="absolute top-0 right-0 p-2 text-gray-400 hover:text-white transition-colors">
+                <svg id="icon-sound-on" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+                <svg id="icon-sound-off" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="hidden"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" x2="17" y1="9" y2="15"/><line x1="17" x2="23" y1="9" y2="15"/></svg>
+            </button>
+        </header>
+
+        <main class="bg-gray-800 rounded-lg shadow-lg p-4 mb-6">
+            <div id="current-guess-display" class="bg-gray-900 h-16 rounded-md mb-4 flex items-center justify-end text-4xl font-mono pr-4">
+                <span id="guess-text"></span>
+                <span class="animate-ping h-2 w-2 rounded-full bg-cyan-400 opacity-75 ml-2" id="cursor"></span>
+            </div>
+            <div id="history-header" class="hidden grid grid-cols-3 gap-4 text-center text-xs text-gray-400 font-semibold mb-2 px-2">
+                <span>Número</span><span>Puntos</span><span>Famas</span>
+            </div>
+            <div id="history-container" class="h-40 custom-scrollbar overflow-y-auto pr-2">
+                 <div id="start-message" class="flex items-center justify-center h-full text-gray-500">
+                    <p>¡Ingresa tu primer número para empezar!</p>
+                </div>
+            </div>
+        </main>
+        
+        <div id="keypad" class="grid grid-cols-3 gap-3"></div>
+        
+        <div class="mt-6 mb-6">
+            <div class="flex justify-between items-center mb-2">
+                <h2 class="text-sm font-semibold text-gray-400 text-center">PANEL DE NOTAS</h2>
+                <button id="reset-notes-button" class="text-xs bg-gray-700 hover:bg-gray-600 text-cyan-300 py-1 px-3 rounded-md transition-colors">Reiniciar</button>
+            </div>
+            <div id="notes-panel" class="grid grid-cols-5 gap-2"></div>
+        </div>
+        
+        <div id="conclusions-wrapper" class="mb-6">
+            <h2 class="text-sm font-semibold text-gray-400 mb-2 text-center">CONCLUSIONES</h2>
+            <div class="flex items-center justify-center space-x-2">
+                <div id="conclusions-panel" class="flex justify-center space-x-2"></div>
+                <button id="reset-conclusion-btn" class="w-14 h-14 bg-gray-700/80 rounded-lg flex items-center justify-center transition-all duration-300 hover:bg-gray-600">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-rotate-cw"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/></svg>
+                </button>
+                <button id="launch-conclusion-btn" class="w-14 h-14 bg-green-800/80 rounded-lg flex items-center justify-center transition-all duration-300 hover:bg-green-700 disabled:bg-gray-700 disabled:opacity-50 disabled:cursor-not-allowed">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-send-horizontal"><path d="m3 3 3 9-3 9 19-9Z"/><path d="M6 12h16"/></svg>
+                </button>
+            </div>
+        </div>
+
+        <button id="new-game-button" class="w-full mt-4 bg-cyan-600 hover:bg-cyan-700 text-white font-bold py-3 rounded-lg shadow-md transition-colors duration-300">Volver al Inicio</button>
+    </div>
+    
+    <div id="modal" class="hidden fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-50 p-4">
+        <div class="bg-gray-800 rounded-lg shadow-2xl p-8 text-center max-w-sm w-full">
+            <h2 id="modal-title" class="text-2xl font-bold mb-4 text-cyan-400"></h2>
+            <div id="modal-body"></div>
+            <div id="modal-input-container" class="hidden mt-6">
+                <label for="player-name-input" class="block text-sm font-medium text-gray-300 mb-2">Ingresa tus iniciales (3 letras)</label>
+                <input type="text" id="player-name-input" maxlength="3" class="w-full bg-gray-900 text-white text-center text-2xl font-mono uppercase rounded-md p-2 border border-gray-600 focus:ring-2 focus:ring-cyan-500 focus:outline-none">
+            </div>
+            <button id="modal-button" class="w-full mt-6 bg-cyan-600 hover:bg-cyan-700 text-white font-bold py-2 px-6 rounded-lg transition-colors duration-300"></button>
+        </div>
+    </div>
+    
+    <div id="celebration-overlay"></div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- Elementos del DOM ---
+            const startScreen = document.getElementById('start-screen');
+            const startHeistBtn = document.getElementById('start-heist-btn');
+            const slideScreen = document.getElementById('slide-screen');
+            const slideContinueBtn = document.getElementById('slide-continue-btn');
+            const titleScreen = document.getElementById('title-screen');
+            const setupScreen = document.getElementById('setup-screen');
+            const gameScreen = document.getElementById('game-screen');
+            const achievementsScreen = document.getElementById('achievements-screen');
+            const startGameButtons = document.querySelectorAll('.start-game-btn');
+            const achievementsBtn = document.getElementById('achievements-btn');
+            const backToSetupBtn = document.getElementById('back-to-setup-btn');
+            const clearAchievementsBtn = document.getElementById('clear-achievements-btn');
+            const achievementsList = document.getElementById('achievements-list');
+            const achievementTabBtns = document.querySelectorAll('.achievements-tab-btn');
+            const sortBtns = document.querySelectorAll('.sort-btn');
+            const celebrationOverlay = document.getElementById('celebration-overlay');
+            const muteBtn = document.getElementById('mute-btn');
+            const iconSoundOn = document.getElementById('icon-sound-on');
+            const iconSoundOff = document.getElementById('icon-sound-off');
+            
+            const guessTextEl = document.getElementById('guess-text');
+            const historyContainer = document.getElementById('history-container');
+            const historyHeader = document.getElementById('history-header');
+            const startMessage = document.getElementById('start-message');
+            const keypad = document.getElementById('keypad');
+            const notesPanel = document.getElementById('notes-panel');
+            const conclusionsPanel = document.getElementById('conclusions-panel');
+            const launchConclusionBtn = document.getElementById('launch-conclusion-btn');
+            const resetConclusionBtn = document.getElementById('reset-conclusion-btn');
+            const newGameButton = document.getElementById('new-game-button');
+            const resetNotesButton = document.getElementById('reset-notes-button');
+            const cursor = document.getElementById('cursor');
+            const timerEl = document.getElementById('timer');
+            const gameSubtitle = document.getElementById('game-subtitle');
+            
+            const modal = document.getElementById('modal');
+            const modalTitle = document.getElementById('modal-title');
+            const modalBody = document.getElementById('modal-body');
+            const modalInputContainer = document.getElementById('modal-input-container');
+            const playerNameInput = document.getElementById('player-name-input');
+            let modalButton = document.getElementById('modal-button');
+
+            // --- Estado del Juego ---
+            let secretNumber = '', currentGuess = '', attempts = 0, isGameOver = false, gameDigits = 4;
+            let timerInterval = null, startTime = 0;
+            let achievementsDigits = 4, achievementsSortBy = 'score';
+            let isAudioReady = false;
+
+            // --- Lógica de Sonido con Tone.js ---
+            const titleReverb = new Tone.Reverb({ decay: 5, wet: 0.4 }).toDestination();
+            const titleSynth = new Tone.FMSynth({ volume: -15, harmonicity: 3, modulationIndex: 10, envelope: { attack: 0.01, decay: 0.2, release: 1 }, modulationEnvelope: { attack: 0.01, decay: 0.1, release: 0.5 } }).connect(titleReverb);
+            const titleMusicLoop = new Tone.Sequence((time, note) => { titleSynth.triggerAttackRelease(note, '8n', time); }, ['A3', 'C4', 'E4', 'G4', 'E4', 'C4'], '4n');
+            
+            const gameSynth = new Tone.FMSynth({ volume: -24, harmonicity: 1.2 }).toDestination();
+            const gameMusicLoop = new Tone.Loop(time => { gameSynth.triggerAttackRelease('C3', '8n', time); gameSynth.triggerAttackRelease('G3', '8n', time + Tone.Time('8n').toSeconds()); gameSynth.triggerAttackRelease('E3', '8n', time + Tone.Time('4n').toSeconds()); gameSynth.triggerAttackRelease('B3', '8n', time + Tone.Time('4n.').toSeconds()); }, '1n');
+            
+            const feedbackSynth = new Tone.Synth({ volume: -10, oscillator: { type: 'sine' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.2 } }).toDestination();
+            const clickSynth = new Tone.MembraneSynth({ volume: -18, octaves: 4 }).toDestination();
+            const winSynth = new Tone.PolySynth(Tone.Synth, { volume: -8, oscillator: { type: 'triangle' } }).toDestination();
+
+            async function initAudio() {
+                if (isAudioReady) return;
+                await Tone.start();
+                isAudioReady = true;
+                console.log('Audio context started.');
+            }
+
+            const playSound = (soundType, note = 'C4') => {
+                if (!isAudioReady || Tone.Destination.mute) return;
+                switch (soundType) {
+                    case 'click': clickSynth.triggerAttackRelease(note, '8n'); break;
+                    case 'fama': feedbackSynth.triggerAttackRelease('G5', '8n'); break;
+                    case 'punto': feedbackSynth.triggerAttackRelease('E5', '8n'); break;
+                    case 'error': feedbackSynth.triggerAttackRelease('F#2', '8n'); break;
+                    case 'win':
+                        const now = Tone.now();
+                        winSynth.triggerAttackRelease(['C4', 'E4', 'G4'], '4n', now);
+                        winSynth.triggerAttackRelease(['G4', 'B4', 'D5'], '4n', now + 0.3);
+                        winSynth.triggerAttackRelease(['C5', 'E5', 'G5'], '2n', now + 0.6);
+                        break;
+                }
+            };
+
+            // --- Lógica de Flujo de Pantallas ---
+            function showScreen(screenToShow) {
+                [startScreen, slideScreen, titleScreen, setupScreen, gameScreen, achievementsScreen].forEach(s => {
+                    if (s) s.classList.add('hidden');
+                });
+                if (screenToShow) screenToShow.classList.remove('hidden');
+                
+                if (screenToShow === gameScreen) {
+                    titleMusicLoop.stop();
+                    if (!Tone.Destination.mute) { gameMusicLoop.start(0); Tone.Transport.start(); }
+                } else if (screenToShow === titleScreen) {
+                    if (!Tone.Destination.mute) {
+                        titleMusicLoop.start(0);
+                        Tone.Transport.start();
+                    }
+                }
+                else {
+                    gameMusicLoop.stop();
+                    titleMusicLoop.stop();
+                }
+            }
+
+            function startGame(digits) {
+                gameDigits = digits;
+                showScreen(gameScreen);
+                newGame();
+            }
+
+            function newGame() {
+                stopTimer();
+                secretNumber = generateSecretNumber(gameDigits);
+                currentGuess = ''; attempts = 0; isGameOver = false;
+                historyContainer.innerHTML = ''; historyContainer.appendChild(startMessage);
+                startMessage.classList.remove('hidden'); historyHeader.classList.add('hidden');
+                updateGuessDisplay(); resetNotesPanel(); timerEl.textContent = '00:00';
+                setupConclusionsPanel(gameDigits);
+                gameSubtitle.textContent = `Adivina el número secreto de ${gameDigits} dígitos`;
+                const display = document.getElementById('current-guess-display');
+                display.classList.toggle('text-3xl', gameDigits > 4);
+                display.classList.toggle('text-4xl', gameDigits <= 4);
+                console.log(`Número secreto (${gameDigits} dígitos): ${secretNumber}`);
+            }
+            
+            // --- Lógica de Logros (Achievements) ---
+            function getAchievements(digits) {
+                const data = localStorage.getItem(`puntoYFamaLogros_${digits}`);
+                return data ? JSON.parse(data) : [];
+            }
+
+            function saveAchievement(result) {
+                const achievements = getAchievements(result.digits);
+                achievements.push(result);
+                localStorage.setItem(`puntoYFamaLogros_${result.digits}`, JSON.stringify(achievements));
+            }
+
+            function timeToSeconds(timeString) {
+                const [minutes, seconds] = timeString.split(':').map(Number);
+                return minutes * 60 + seconds;
+            }
+
+            function renderAchievements() {
+                achievementsList.innerHTML = '';
+                const results = getAchievements(achievementsDigits);
+                
+                if (results.length === 0) {
+                    achievementsList.innerHTML = `<p class="text-center text-gray-500 mt-10">No hay logros guardados para esta dificultad.</p>`;
+                    return;
+                }
+
+                results.sort((a, b) => {
+                    if (achievementsSortBy === 'time') return timeToSeconds(a.time) - timeToSeconds(b.time);
+                    if (achievementsSortBy === 'attempts') return a.attempts - b.attempts;
+                    return a.score - b.score;
+                });
+
+                results.forEach((res, index) => {
+                    const entry = document.createElement('div');
+                    entry.className = 'grid grid-cols-4 items-center text-center bg-gray-700 p-3 rounded-md mb-2 fade-in';
+                    entry.innerHTML = `
+                        <span class="font-bold text-xl text-gray-400">#${index + 1}</span>
+                        <span class="font-bold text-2xl text-cyan-400">${res.score}</span>
+                        <div class="text-sm font-mono text-left">
+                            <div>${res.name.toUpperCase()}</div>
+                            <div class="text-xs text-gray-400">${res.attempts} i / ${res.time}</div>
+                        </div>
+                        <span class="text-xs text-gray-500">${new Date(res.timestamp).toLocaleDateString('es-ES')}</span>
+                    `;
+                    achievementsList.appendChild(entry);
+                });
+            }
+
+            function showAchievementsScreen() {
+                showScreen(achievementsScreen);
+                renderAchievements();
+            }
+
+            // --- Lógica Principal del Juego ---
+            function generateSecretNumber(digits) {
+                const numbers = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+                let result = '';
+                for (let i = 0; i < digits; i++) {
+                    result += numbers.splice(Math.floor(Math.random() * numbers.length), 1)[0];
+                }
+                return result;
+            }
+            
+            function updateGuessDisplay() {
+                guessTextEl.textContent = currentGuess;
+                cursor.style.visibility = isGameOver ? 'hidden' : 'visible';
+            }
+
+            function handleDigitInput(digit) {
+                if (isGameOver || currentGuess.length >= gameDigits) return;
+                playSound('click');
+                currentGuess += digit;
+                updateGuessDisplay();
+            }
+
+            function handleDelete() {
+                if (isGameOver || currentGuess.length === 0) return;
+                playSound('click');
+                currentGuess = currentGuess.slice(0, -1);
+                updateGuessDisplay();
+            }
+
+            function handleGuess() {
+                if (isGameOver) return false;
+                if (currentGuess.length !== gameDigits || new Set(currentGuess).size !== gameDigits) {
+                    playSound('error');
+                    showToast(currentGuess.length !== gameDigits ? `Tu número debe tener ${gameDigits} dígitos.` : "Los dígitos no deben repetirse.");
+                    return false;
+                }
+                if (attempts === 0) startTimer();
+                attempts++;
+                const { puntos, famas } = evaluateGuess(currentGuess);
+                
+                let delay = 0;
+                for(let i = 0; i < famas; i++) { setTimeout(() => playSound('fama'), delay); delay += 150; }
+                for(let i = 0; i < puntos; i++) { setTimeout(() => playSound('punto'), delay); delay += 150; }
+
+                addHistoryEntry(currentGuess, puntos, famas);
+                currentGuess = '';
+                updateGuessDisplay();
+                if (famas === gameDigits) {
+                    isGameOver = true;
+                    stopTimer();
+                    gameMusicLoop.stop();
+                    Tone.Transport.stop();
+                    playSound('win');
+                    const finalTime = timerEl.textContent;
+                    const timeInSeconds = timeToSeconds(finalTime);
+                    const timeComponent = Math.ceil(timeInSeconds / 100);
+                    const score = (timeComponent + attempts) * 10;
+                    
+                    triggerCelebration(() => {
+                        showWinModal({score, attempts, time: finalTime});
+                    });
+                    return true;
+                }
+                return false;
+            }
+            
+            function evaluateGuess(guess) {
+                let famas = 0, puntos = 0;
+                for (let i = 0; i < gameDigits; i++) {
+                    if (guess[i] === secretNumber[i]) famas++;
+                    else if (secretNumber.includes(guess[i])) puntos++;
+                }
+                return { puntos, famas };
+            }
+
+            function addHistoryEntry(guess, puntos, famas) {
+                if(startMessage) startMessage.classList.add('hidden');
+                historyHeader.classList.remove('hidden');
+                const entry = document.createElement('div');
+                entry.className = 'grid grid-cols-3 gap-4 items-center text-center bg-gray-700 p-2 rounded-md mb-2 fade-in';
+                const numberContainer = document.createElement('div');
+                numberContainer.className = 'font-mono text-lg flex justify-center space-x-1';
+                guess.split('').forEach(digit => {
+                    const digitSpan = document.createElement('span');
+                    digitSpan.className = `digit-${digit} inline-block transition-all duration-200`;
+                    digitSpan.textContent = digit;
+                    numberContainer.appendChild(digitSpan);
+                });
+                entry.innerHTML = `<div></div><span class="text-xl font-bold text-yellow-400">${puntos}</span><span class="text-xl font-bold text-green-400">${famas}</span>`;
+                entry.firstElementChild.replaceWith(numberContainer);
+                historyContainer.prepend(entry);
+                updateAllVisuals();
+            }
+            
+            function showWinModal(result) {
+                modalTitle.textContent = '¡Felicidades!';
+                modalBody.innerHTML = `
+                    <div class="text-gray-300">Tu puntaje es:</div>
+                    <div class="text-6xl font-bold text-cyan-400 my-2">${result.score}</div>
+                    <div class="text-sm text-gray-500">${result.attempts} intentos en ${result.time}</div>
+                `;
+                modalInputContainer.classList.remove('hidden');
+                playerNameInput.value = '';
+                modalButton.textContent = 'Guardar Récord';
+                modal.classList.remove('hidden');
+
+                const newModalButton = modalButton.cloneNode(true);
+                modalButton.parentNode.replaceChild(newModalButton, modalButton);
+                modalButton = newModalButton;
+
+                modalButton.addEventListener('click', () => {
+                    let playerName = playerNameInput.value.trim().toUpperCase();
+                    if (playerName.length === 0) playerName = 'AAA';
+                    if (playerName.length < 3) playerName = playerName.padEnd(3, 'A');
+
+                    saveAchievement({ ...result, digits: gameDigits, name: playerName, timestamp: new Date().toISOString() });
+                    
+                    modal.classList.add('hidden');
+                    modalInputContainer.classList.add('hidden');
+                    showScreen(setupScreen);
+                }, { once: true });
+            }
+
+            function triggerCelebration(callback) {
+                const colors = ['#f44336', '#2196f3', '#ffeb3b', '#4caf50', '#ff9800', '#9c27b0'];
+                for (let i = 0; i < 100; i++) {
+                    const confetti = document.createElement('div');
+                    confetti.className = 'confetti';
+                    confetti.style.left = `${Math.random() * 100}vw`;
+                    confetti.style.animationDelay = `${Math.random() * 2}s`;
+                    confetti.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                    celebrationOverlay.appendChild(confetti);
+                    if (i % 5 === 0) {
+                        const firework = document.createElement('div');
+                        firework.className = 'firework';
+                        firework.style.left = `${Math.random() * 100}vw`;
+                        firework.style.top = `${Math.random() * 80 + 10}vh`;
+                        firework.style.animationDelay = `${Math.random() * 1.5}s`;
+                        firework.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                        celebrationOverlay.appendChild(firework);
+                    }
+                }
+                setTimeout(() => {
+                    celebrationOverlay.innerHTML = '';
+                    callback();
+                }, 3000);
+            }
+
+            function showToast(message) {
+                const toast = document.createElement('div');
+                toast.className = 'fixed bottom-20 left-1/2 -translate-x-1/2 bg-red-600 text-white py-2 px-4 rounded-lg shadow-lg fade-in';
+                toast.textContent = message;
+                document.body.appendChild(toast);
+                setTimeout(() => toast.remove(), 3000);
+            }
+            
+            function startTimer() { startTime = Date.now(); timerInterval = setInterval(updateTimerDisplay, 1000); }
+            function stopTimer() { clearInterval(timerInterval); timerInterval = null; }
+            function updateTimerDisplay() {
+                if (!timerInterval) return;
+                const elapsed = Math.floor((Date.now() - startTime) / 1000);
+                const minutes = String(Math.floor(elapsed / 60)).padStart(2, '0');
+                const seconds = String(elapsed % 60).padStart(2, '0');
+                timerEl.textContent = `${minutes}:${seconds}`;
+            }
+
+            function resetNotesPanel() {
+                notesPanel.querySelectorAll('button').forEach(btn => setNoteButtonState(btn, 0));
+                updateAllVisuals();
+            }
+
+            function setNoteButtonState(button, state) {
+                button.dataset.state = state;
+                const base = ['h-10', 'rounded-md', 'text-lg', 'font-semibold', 'transition-all', 'duration-200', 'focus:outline-none', 'focus:ring-2'];
+                button.className = ''; button.classList.add(...base);
+                const states = [
+                    ['bg-gray-700', 'hover:bg-gray-600', 'focus:ring-cyan-500'],
+                    ['bg-yellow-500', 'hover:bg-yellow-600', 'focus:ring-yellow-400'],
+                    ['bg-green-600', 'hover:bg-green-700', 'focus:ring-green-500'],
+                    ['bg-red-800', 'hover:bg-red-700', 'focus:ring-red-600', 'line-through', 'opacity-50']
+                ];
+                button.classList.add(...states[state]);
+            }
+
+            function updateHistoryHighlighting() {
+                const conclusionInputs = conclusionsPanel.querySelectorAll('input');
+                const conclusionGuess = Array.from(conclusionInputs).map(input => input.value || ' ').join('');
+                const historyEntries = historyContainer.querySelectorAll('.grid.grid-cols-3');
+
+                historyEntries.forEach(entry => {
+                    const numberContainer = entry.querySelector('.flex.justify-center');
+                    if (!numberContainer) return;
+
+                    const historyGuessSpans = numberContainer.querySelectorAll('span');
+                    const historyGuess = Array.from(historyGuessSpans).map(span => span.textContent).join('');
+                    
+                    const conclusionChars = conclusionGuess.split('');
+                    const historyChars = historyGuess.split('');
+
+                    const isConclusionDigitUsed = Array(gameDigits).fill(false);
+                    const isHistoryDigitUsed = Array(gameDigits).fill(false);
+
+                    historyChars.forEach((digit, index) => {
+                        historyGuessSpans[index].classList.remove('text-yellow-400', 'text-green-400', 'font-bold');
+                        if (digit && conclusionChars[index] && digit === conclusionChars[index]) {
+                            historyGuessSpans[index].classList.add('text-green-400', 'font-bold');
+                            isConclusionDigitUsed[index] = true;
+                            isHistoryDigitUsed[index] = true;
+                        }
+                    });
+
+                    historyChars.forEach((digit, index) => {
+                        if (isHistoryDigitUsed[index]) return;
+                        const puntoIndex = conclusionChars.findIndex((conclusionDigit, cIndex) => 
+                            conclusionDigit === digit && !isConclusionDigitUsed[cIndex]
+                        );
+                        if (puntoIndex !== -1) {
+                            historyGuessSpans[index].classList.add('text-yellow-400', 'font-bold');
+                            isConclusionDigitUsed[puntoIndex] = true;
+                        }
+                    });
+                });
+            }
+
+            function updateHistoryStrikethrough() {
+                notesPanel.querySelectorAll('button').forEach(button => {
+                    const digit = button.textContent;
+                    const isDiscarded = button.dataset.state === '3';
+                    historyContainer.querySelectorAll(`.digit-${digit}`).forEach(span => {
+                        span.classList.toggle('line-through', isDiscarded);
+                        span.classList.toggle('opacity-60', isDiscarded);
+                        if (isDiscarded) {
+                            span.classList.add('text-red-400');
+                            span.classList.remove('text-yellow-400', 'text-green-400', 'font-bold');
+                        } else {
+                            span.classList.remove('text-red-400');
+                        }
+                    });
+                });
+            }
+
+            function updateAllVisuals() {
+                updateHistoryHighlighting();
+                updateHistoryStrikethrough();
+            }
+
+            function setupConclusionsPanel(digits) {
+                conclusionsPanel.innerHTML = '';
+                for (let i = 0; i < digits; i++) {
+                    const input = document.createElement('input');
+                    input.type = 'tel';
+                    input.maxLength = 1;
+                    input.className = 'w-12 h-14 bg-gray-900 text-white text-center text-3xl font-mono rounded-md border border-gray-700 focus:ring-2 focus:ring-cyan-500 focus:outline-none';
+                    input.addEventListener('input', () => {
+                        checkConclusionInputs();
+                        updateAllVisuals();
+                    });
+                    conclusionsPanel.appendChild(input);
+                }
+                checkConclusionInputs();
+            }
+
+            function checkConclusionInputs() {
+                const inputs = conclusionsPanel.querySelectorAll('input');
+                const allFilled = Array.from(inputs).every(input => input.value.length === 1);
+                launchConclusionBtn.disabled = !allFilled;
+            }
+
+            function initializeUI() {
+                // Intro and Title Screen Logic
+                startHeistBtn.addEventListener('click', () => {
+                    initAudio().then(() => {
+                        playSound('click');
+                        startScreen.style.opacity = '0';
+                        setTimeout(() => {
+                            showScreen(slideScreen);
+                            slideScreen.classList.add('active');
+                        }, 500);
+                    });
+                }, { once: true });
+
+                slideContinueBtn.addEventListener('click', () => {
+                    playSound('click');
+                    slideScreen.style.opacity = '0';
+                    setTimeout(() => showScreen(titleScreen), 500);
+                }, { once: true });
+
+                titleScreen.addEventListener('click', () => {
+                    playSound('click');
+                    if (!Tone.Destination.mute) {
+                        titleMusicLoop.start(0);
+                        Tone.Transport.start();
+                    }
+                    
+                    titleScreen.style.opacity = '0';
+                    setTimeout(() => {
+                        showScreen(setupScreen);
+                    }, 500);
+                }, { once: true });
+
+                for (let i = 0; i < 10; i++) {
+                    const button = document.createElement('button');
+                    button.textContent = i;
+                    setNoteButtonState(button, 0);
+                    button.addEventListener('click', () => {
+                        playSound('click');
+                        const nextState = (parseInt(button.dataset.state, 10) + 1) % 4;
+                        setNoteButtonState(button, nextState);
+                        updateAllVisuals();
+                    });
+                    notesPanel.appendChild(button);
+                }
+                for (let i = 1; i <= 9; i++) {
+                    const button = document.createElement('button'); button.textContent = i;
+                    button.className = 'h-16 bg-gray-700 rounded-lg text-2xl font-bold transition-all duration-200 hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-cyan-500';
+                    button.addEventListener('click', () => handleDigitInput(String(i)));
+                    keypad.appendChild(button);
+                }
+                const delBtn = document.createElement('button'); delBtn.textContent = 'DEL';
+                delBtn.className = 'h-16 bg-red-800/80 rounded-lg text-xl font-bold transition-all duration-200 hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500';
+                delBtn.addEventListener('click', handleDelete); keypad.appendChild(delBtn);
+                const zeroBtn = document.createElement('button'); zeroBtn.textContent = '0';
+                zeroBtn.className = 'h-16 bg-gray-700 rounded-lg text-2xl font-bold transition-all duration-200 hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-cyan-500';
+                zeroBtn.addEventListener('click', () => handleDigitInput('0')); keypad.appendChild(zeroBtn);
+                const okBtn = document.createElement('button'); okBtn.textContent = 'OK';
+                okBtn.className = 'h-16 bg-green-700/90 rounded-lg text-xl font-bold transition-all duration-200 hover:bg-green-600 focus:outline-none focus:ring-2 focus:ring-green-500';
+                okBtn.addEventListener('click', () => { playSound('click'); handleGuess(); }); keypad.appendChild(okBtn);
+
+                startGameButtons.forEach(b => b.addEventListener('click', () => {
+                    playSound('click');
+                    titleMusicLoop.stop();
+                    Tone.Transport.stop();
+                    Tone.Transport.clear();
+                    startGame(parseInt(b.dataset.digits, 10));
+                }));
+                newGameButton.addEventListener('click', () => { playSound('click'); showScreen(setupScreen); });
+                modalButton.addEventListener('click', () => { playSound('click'); modal.classList.add('hidden'); showScreen(setupScreen); });
+                resetNotesButton.addEventListener('click', () => { playSound('click'); resetNotesPanel(); });
+                achievementsBtn.addEventListener('click', () => { playSound('click'); showAchievementsScreen(); });
+                backToSetupBtn.addEventListener('click', () => { playSound('click'); showScreen(setupScreen); });
+                clearAchievementsBtn.addEventListener('click', () => {
+                    playSound('click');
+                    if (confirm('¿Estás seguro de que quieres borrar todos los logros? Esta acción no se puede deshacer.')) {
+                        localStorage.removeItem(`puntoYFamaLogros_3`);
+                        localStorage.removeItem(`puntoYFamaLogros_4`);
+                        localStorage.removeItem(`puntoYFamaLogros_5`);
+                        renderAchievements();
+                    }
+                });
+                achievementTabBtns.forEach(b => b.addEventListener('click', () => { playSound('click'); achievementTabBtns.forEach(btn => btn.classList.remove('active')); b.classList.add('active'); achievementsDigits = parseInt(b.dataset.digits, 10); renderAchievements(); }));
+                sortBtns.forEach(b => b.addEventListener('click', () => { playSound('click'); sortBtns.forEach(btn => btn.classList.remove('active')); b.classList.add('active'); achievementsSortBy = b.dataset.sort; renderAchievements(); }));
+                launchConclusionBtn.addEventListener('click', () => {
+                    if (launchConclusionBtn.disabled) return;
+                    playSound('click');
+                    const inputs = conclusionsPanel.querySelectorAll('input');
+                    const conclusionGuess = Array.from(inputs).map(input => input.value).join('');
+                    currentGuess = conclusionGuess;
+                    const isCorrect = handleGuess();
+                    if (isCorrect) {
+                        inputs.forEach(input => input.value = '');
+                        checkConclusionInputs();
+                    }
+                });
+                resetConclusionBtn.addEventListener('click', () => {
+                    playSound('click');
+                    conclusionsPanel.querySelectorAll('input').forEach(input => input.value = '');
+                    checkConclusionInputs();
+                    updateAllVisuals();
+                });
+                muteBtn.addEventListener('click', () => {
+                    Tone.Destination.mute = !Tone.Destination.mute;
+                    const isMuted = Tone.Destination.mute;
+                    iconSoundOn.classList.toggle('hidden', isMuted);
+                    iconSoundOff.classList.toggle('hidden', !isMuted);
+                    
+                    if(isMuted) {
+                        Tone.Transport.pause();
+                    } else if (isAudioReady) {
+                        if (gameScreen.offsetParent !== null) {
+                           gameMusicLoop.start(0);
+                           Tone.Transport.start();
+                        } else if (setupScreen.offsetParent !== null) {
+                           titleMusicLoop.start(0);
+                           Tone.Transport.start();
+                        }
+                    }
+                });
+                document.addEventListener('click', (e) => {
+                    if (!e.target.closest('#conclusions-wrapper')) {
+                        conclusionsPanel.querySelectorAll('input').forEach(input => {
+                            if (document.activeElement === input) {
+                                input.blur();
+                            }
+                        });
+                    }
+                });
+            }
+            initializeUI();
+        });
+    </script>
+</body>
+</html>
